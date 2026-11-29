@@ -2284,6 +2284,37 @@
     }, 0);
   }
 
+  /* ¿Hay algo en el pedido que ya venga con su precio hecho? Promos del día,
+     reservas, combos gamer y lo que esté dentro de una promo por producto. */
+  function hayRebajado(){
+    return carrito.some(function(l){
+      return enPromoBox(l) || SIN_DESCUENTO.indexOf(l.sec) >= 0;
+    });
+  }
+  /* Qué decirle a alguien que acaba de poner un cupón.
+     Si el pedido es solo promos el cupón no descuenta nada —así se pidió,
+     no son acumulables—, y hasta el 29/11 la pantalla mostraba el "10% off"
+     en verde y dejaba el total igual. Desde afuera eso es un cupón roto. */
+  function msjCupon(){
+    if(!cupon) return { clase: "", texto: "Si te pasaron uno, escribilo acá." };
+    var quien = cupon.de ? "Cupón de " + esc(cupon.de) + ": "
+                         : "Cupón " + esc(cupon.codigo) + ": ";
+    if(baseCupon() === 0){
+      return { clase: " mal", texto: quien + (hayRebajado()
+        ? "no se suma a las promos, y en este pedido todo lo que hay ya viene rebajado. "
+          + "Agregá algo de la carta y el descuento corre sobre eso."
+        : "todavía no hay nada en el pedido sobre lo que aplicarlo.") };
+    }
+    var t = quien + Math.round(cupon.efectivo * 100) + "% con " +
+            listaPagos(pagosAltos(cupon), true) +
+            (cupon.otros ? ", " + Math.round(cupon.otros * 100) + "% con " +
+                           listaPagos(pagosBajos(cupon), true) + "."
+                         : ". No aplica con otros medios de pago.");
+    if(hayRebajado()) t += " No corre sobre las promos del pedido, que ya vienen rebajadas.";
+    if(!pedido.pago) t += " Elegí cómo pagás y lo vas a ver descontado abajo.";
+    return { clase: " ok", texto: t };
+  }
+
   /* Qué medios de pago llevan la tasa alta. Es un dato de cada cupón para
      no tener que elegir entre dejar a Mercado Pago afuera en los nuevos o
      metérselo adentro a los viejos, que son tratos ya cerrados. */
@@ -3522,21 +3553,13 @@
       h += '</div>';
     }
 
+    var mc = msjCupon();
     h += '<div class="grupo"><p>¿Tenés un cupón?</p>' +
          '<div class="cupon-fila">' +
          '<input class="campo" id="cupon" autocomplete="off" placeholder="Escribí el código" value="' +
          (cupon ? esc(cupon.codigo) : "") + '">' +
          '<button type="button" id="cupon-ok">' + (cupon ? "Sacar" : "Aplicar") + '</button></div>' +
-         '<p class="modal-sub' + (cupon ? ' ok' : '') + '" id="cupon-msj">' +
-         (cupon
-           ? (cupon.de ? "Cupón de " + esc(cupon.de) + ": " : "Cupón " + esc(cupon.codigo) + ": ") +
-             Math.round(cupon.efectivo * 100) + "% con " +
-               listaPagos(pagosAltos(cupon), true) +
-             (cupon.otros
-               ? ", " + Math.round(cupon.otros * 100) + "% con " +
-                 listaPagos(pagosBajos(cupon), true) + "."
-               : ". No aplica con otros medios de pago.")
-           : "Si te pasaron uno, escribilo acá.") + '</p></div>';
+         '<p class="modal-sub' + mc.clase + '" id="cupon-msj">' + mc.texto + '</p></div>';
 
     h += '<div class="grupo"><p>¿Cómo pagás?</p><div class="chips">' +
          C.pagos.map(function(x){
