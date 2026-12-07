@@ -1040,6 +1040,13 @@
           <a class="boton" href="#selek">Ver la carta</a>
         </div>
 
+        <div class="slide" data-franja="cerradohoy" style="background-image:radial-gradient(126% 80% at 74% 14%, rgba(155,224,27,.12) 0%, rgba(13,16,10,0) 50%), radial-gradient(112% 78% at 20% 92%, rgba(92,135,16,.15) 0%, rgba(13,16,10,0) 58%), linear-gradient(180deg, #111509 0%, #0a0c07 62%, #070806 100%)">
+          <p class="rotulo" data-hoy>Hoy lunes</p>
+          <h2>Permanecemos cerrados</h2>
+          <p>Hoy no abrimos, pero podés dejar tu pedido reservado para <b data-manana>mañana martes</b>. Lo armás ahora y nos llega.</p>
+          <a class="boton" href="#selek">Reservar para mañana</a>
+        </div>
+
         <div class="slide" data-franja="cierralunes" style="background-image:radial-gradient(128% 82% at 76% 14%, rgba(155,224,27,.13) 0%, rgba(13,16,10,0) 50%), radial-gradient(110% 76% at 18% 92%, rgba(92,135,16,.16) 0%, rgba(13,16,10,0) 58%), linear-gradient(180deg, #111509 0%, #0a0c07 62%, #070806 100%)">
           <p class="rotulo">Desde diciembre</p>
           <h2>Los lunes descansamos</h2>
@@ -3955,6 +3962,21 @@
         var r = s && $('.slide[data-franja="solonoche"] .rotulo');
         if(r) r.textContent = "Hoy " + diaNombre(new Date());
       })();
+      /* El cartel nombra el día que es y el día que volvemos, sacados de la
+         misma regla que decide el cierre. Escritos a mano quedarían mal el
+         día que cambie algo. */
+      (function(){
+        if(!cerradoSemanal(hoy)) return;
+        var r = $('.slide[data-franja="cerradohoy"] [data-hoy]');
+        if(r) r.textContent = "Hoy " + nombreDiaN(hoy);
+        var m = $('.slide[data-franja="cerradohoy"] [data-manana]');
+        var pa = proximaApertura();
+        /* "mañana martes" o "el miércoles", nunca "el martes martes":
+           etiquetaProxima() ya trae el día adentro cuando hay que saltear
+           más de un día. */
+        if(m) m.textContent = (pa.saltos === 1 ? "mañana " : "el ") + nombreDiaN(pa.dia);
+      })();
+
       (function(){
         if(!cerradoSemanal(hoy)) return;
         var pl = $("#horarios-hoy");
@@ -3972,8 +3994,12 @@
       })();
 
       var AVISOS = [
-        /* el anuncio del cambio de horario: tres semanas y se apaga solo */
-        {f: "cierralunes", activo: true, desde: null, hasta: "2026-12-22T00:00:00-03:00", noPrimero: true},
+        /* Encabeza todos los días que cerramos. Atado a la regla y no a una
+           fecha: así aparece solo cada lunes y se apaga solo cada martes. */
+        {f: "cerradohoy", activo: cerradoSemanal(hoy), desde: null, hasta: null},
+        /* El anuncio del cambio de horario se calla los lunes: ese día el
+           cartel de arriba ya lo dice en presente y tener los dos es ruido. */
+        {f: "cierralunes", activo: !cerradoSemanal(hoy), desde: null, hasta: "2026-12-22T00:00:00-03:00", noPrimero: true},
         /* encabeza mientras dure: es la excepción del día */
         {f: "sololocal", activo: !!soloLocalHoy(), desde: C.soloLocal && C.soloLocal.desde, hasta: C.soloLocal && C.soloLocal.hasta},
         /* encabeza mientras dure: es lo único que el cliente no se espera */
