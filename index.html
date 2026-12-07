@@ -1866,14 +1866,27 @@
     var caja = $("#vc-info");
     if(!caja) return;
     var fr = franjasDeHoy();
-    var reparto = fr.length > 1 ? fr[fr.length - 1] : fr[0];
+    /* Un día que cerramos no tiene franjas, y fr[0] daba "undefined" en el
+       recuadro del delivery. El día y la hora de vuelta salen de la misma
+       regla que decide el cierre. */
+    var cerradoTodoElDia = fr.length === 0;
+    var pa = proximaApertura();
+    var cuando = pa.saltos === 0 ? "hoy" : pa.saltos === 1 ? "mañana"
+               : "el " + nombreDiaN(pa.dia);
+    var reparto = cerradoTodoElDia
+      ? cuando.charAt(0).toUpperCase() + cuando.slice(1) + " " + pa.hora
+      : (fr.length > 1 ? fr[fr.length - 1] : fr[0]);
     var dato = function(t, a, b){
       return '<div class="vc-dato"><span class="vc-dato-t">' + t + '</span>' +
              '<b>' + a + '</b>' + (b ? '<span>' + b + '</span>' : '') + '</div>';
     };
     caja.innerHTML =
-      dato("HOY", fr.join(" · "), abierto() ? "Abierto ahora" : "Cerrado ahora") +
-      dato("DELIVERY", reparto, "A toda la zona") +
+      dato("HOY",
+           cerradoTodoElDia ? "Cerrado" : fr.join(" · "),
+           cerradoTodoElDia ? "Volvemos " + cuando + " a las " + pa.hora
+                            : (abierto() ? "Abierto ahora" : "Cerrado ahora")) +
+      dato("DELIVERY", reparto,
+           cerradoTodoElDia ? "Reservá tu pedido" : "A toda la zona") +
       dato("5% OFF", "Efectivo o transferencia", "En Family Box y combos");
     caja.hidden = false;
   })();
