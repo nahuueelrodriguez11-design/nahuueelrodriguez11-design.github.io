@@ -248,6 +248,13 @@
   .cupon-vivo p{font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--verde)}
   .cupon-vivo b{display:block;margin-top:6px;font-size:16.5px;font-weight:700;color:var(--hueso)}
   .cupon-vivo em{display:block;margin-top:3px;font-style:normal;font-size:13.5px;color:var(--gris)}
+  .cupon-vivo .quitar{
+    display:inline-block;margin-top:11px;padding:8px 14px;
+    background:transparent;border:1px solid var(--linea);border-radius:999px;
+    font-family:inherit;font-size:12.5px;font-weight:700;letter-spacing:.04em;
+    color:var(--gris);cursor:pointer;-webkit-appearance:none;appearance:none;
+  }
+  .cupon-vivo .quitar:active{color:var(--hueso);border-color:var(--gris)}
   .cupon-fila{display:flex;gap:9px;margin-top:10px}
   .cupon-fila .campo{margin-top:0;flex:1;text-transform:uppercase}
   #cupon-ok{
@@ -2385,7 +2392,19 @@
         ? Math.round(cupon.otros * 100) + '% si pagás con ' +
           listaPagos(pagosBajos(cupon), true) + '. '
         : 'Solo con esos medios de pago. ') +
-      'Se descuenta solo al cerrar el pedido.</em>';
+      'Se descuenta solo al cerrar el pedido.</em>' +
+      '<button type="button" class="quitar" id="cupon-quitar">Quitar el cup\u00f3n</button>';
+    var qt = document.getElementById("cupon-quitar");
+    if(qt) qt.addEventListener("click", function(){
+      /* el cupon vive en este celu: se borra de aca y de la direccion,
+         asi no vuelve a entrar al recargar la pagina */
+      try { localStorage.removeItem(CUP_LLAVE); } catch(err){}
+      var u = location.href
+                .replace(/([?&])cupon=[^&]*/gi, "$1")
+                .replace(/\?&/, "?")
+                .replace(/[?&]$/, "");
+      location.replace(u);
+    });
   })();
 
   function descRef(){
