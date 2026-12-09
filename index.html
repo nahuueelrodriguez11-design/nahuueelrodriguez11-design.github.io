@@ -248,13 +248,6 @@
   .cupon-vivo p{font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--verde)}
   .cupon-vivo b{display:block;margin-top:6px;font-size:16.5px;font-weight:700;color:var(--hueso)}
   .cupon-vivo em{display:block;margin-top:3px;font-style:normal;font-size:13.5px;color:var(--gris)}
-  .cupon-vivo .quitar{
-    display:inline-block;margin-top:11px;padding:8px 14px;
-    background:transparent;border:1px solid var(--linea);border-radius:999px;
-    font-family:inherit;font-size:12.5px;font-weight:700;letter-spacing:.04em;
-    color:var(--gris);cursor:pointer;-webkit-appearance:none;appearance:none;
-  }
-  .cupon-vivo .quitar:active{color:var(--hueso);border-color:var(--gris)}
   .cupon-fila{display:flex;gap:9px;margin-top:10px}
   .cupon-fila .campo{margin-top:0;flex:1;text-transform:uppercase}
   #cupon-ok{
@@ -2269,6 +2262,21 @@
   /* ---------- cupones ---------- */
   var CUP_LLAVE = "kanthus.cupon";
 
+  /* El cupon es de quien lo escribe, mientras lo esta usando: queda en la
+     visita y no en el celular. Asi el cartel no le aparece despues a nadie
+     que no lo pidio. Lo que haya quedado guardado de antes se borra. */
+  try { localStorage.removeItem(CUP_LLAVE); } catch(err){}
+  function leerCupon(){
+    try { return JSON.parse(sessionStorage.getItem(CUP_LLAVE) || "null"); }
+    catch(err){ return null; }
+  }
+  function anotarCupon(codigo){
+    try { sessionStorage.setItem(CUP_LLAVE, JSON.stringify(codigo)); } catch(err){}
+  }
+  function olvidarCupon(){
+    try { sessionStorage.removeItem(CUP_LLAVE); } catch(err){}
+  }
+
   function buscarCupon(codigo){
     var c = String(codigo || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     var x = C.cupones && C.cupones[c];
@@ -2281,9 +2289,9 @@
     var par = new RegExp("[?&]cupon=([^&]*)").exec(location.search);
     if(par){
       var c = buscarCupon(decodeURIComponent(par[1]));
-      if(c){ anotarRef(CUP_LLAVE, c.codigo); return c; }
+      if(c){ anotarCupon(c.codigo); return c; }
     }
-    return buscarCupon(leerRef(CUP_LLAVE));
+    return buscarCupon(leerCupon());
   })();
 
   /* las promos del día ya vienen rebajadas: el cupón no las toca */
@@ -2392,19 +2400,7 @@
         ? Math.round(cupon.otros * 100) + '% si pagás con ' +
           listaPagos(pagosBajos(cupon), true) + '. '
         : 'Solo con esos medios de pago. ') +
-      'Se descuenta solo al cerrar el pedido.</em>' +
-      '<button type="button" class="quitar" id="cupon-quitar">Quitar el cup\u00f3n</button>';
-    var qt = document.getElementById("cupon-quitar");
-    if(qt) qt.addEventListener("click", function(){
-      /* el cupon vive en este celu: se borra de aca y de la direccion,
-         asi no vuelve a entrar al recargar la pagina */
-      try { localStorage.removeItem(CUP_LLAVE); } catch(err){}
-      var u = location.href
-                .replace(/([?&])cupon=[^&]*/gi, "$1")
-                .replace(/\?&/, "?")
-                .replace(/[?&]$/, "");
-      location.replace(u);
-    });
+      'Se descuenta solo al cerrar el pedido.</em>';
   })();
 
   function descRef(){
@@ -3697,7 +3693,7 @@
       var nb = $("#nombre", caja); if(nb) pedido.nombre = nb.value;
       if(cupon){                                   /* estaba puesto: se saca */
         cupon = null;
-        try { localStorage.removeItem(CUP_LLAVE); } catch(err){}
+        olvidarCupon();
         pantallaPago(true);
         return;
       }
@@ -3710,7 +3706,7 @@
         return;
       }
       cupon = c;
-      anotarRef(CUP_LLAVE, c.codigo);
+      anotarCupon(c.codigo);
       pantallaPago(true);
     });
 
