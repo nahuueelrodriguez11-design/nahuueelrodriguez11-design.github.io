@@ -3990,6 +3990,7 @@
     guardarPedido(d);
     var texto = t.join("\n");
     var url = "https://wa.me/" + C.whatsapp + "?text=" + encodeURIComponent(texto);
+    if(puedeGirar()) marcarGiroPendiente();
     var ventana = null;
     try { ventana = window.open(url, "_blank"); } catch(err){ ventana = null; }
     envioManual(url, texto, !ventana);
@@ -4160,6 +4161,46 @@
     var g = $("#ruleta-girar", caja);
     if(g) g.addEventListener("click", girarRuleta);
   }
+
+  /* La ruleta vive en la pantalla de "pedido listo", pero al mandar el
+     pedido el cliente se va a WhatsApp y muchas veces no vuelve a esa
+     pantalla. En el navegador de Instagram es peor: la pestana nueva sale
+     en blanco y al cerrarla tampoco vuelve a la carta. Entonces el giro
+     queda anotado y se le abre solo la proxima vez que mira la carta. */
+  var GIRO_PEND = "kanthus.giroPendiente";
+  function marcarGiroPendiente(){
+    try { localStorage.setItem(GIRO_PEND, "1"); } catch(err){}
+  }
+  function olvidarGiroPendiente(){
+    try { localStorage.removeItem(GIRO_PEND); } catch(err){}
+  }
+  function hayGiroPendiente(){
+    try { return localStorage.getItem(GIRO_PEND) === "1"; } catch(err){ return false; }
+  }
+
+  function pantallaRuleta(){
+    olvidarGiroPendiente();
+    abrir('<h3>Te queda un giro</h3>' +
+          '<p class="modal-sub">Por el pedido que acab\u00e1s de hacer. Suerte.</p>' +
+          bloqueRuleta() +
+          '<div class="modal-pie"><button class="btn-no" id="seguir">Cerrar</button></div>');
+    engancharRuleta();
+  }
+
+  function mirarGiroPendiente(){
+    if(!hayGiroPendiente()) return;
+    if(!puedeGirar()){ olvidarGiroPendiente(); return; }
+    if(modal.classList.contains("visible")) return;   /* no pisar lo que esta mirando */
+    pantallaRuleta();
+  }
+
+  setTimeout(mirarGiroPendiente, 900);
+  document.addEventListener("visibilitychange", function(){
+    if(!document.hidden) setTimeout(mirarGiroPendiente, 500);
+  });
+  window.addEventListener("pageshow", function(e){
+    if(e.persisted) setTimeout(mirarGiroPendiente, 500);
+  });
 
   function envioManual(url, texto, bloqueado){
     var h = '<h3>¡Pedido listo!</h3>';
