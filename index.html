@@ -918,7 +918,61 @@
   .vc-alm-hora{ margin:6px 0 0; font-size:11.5px; color:var(--verde); font-weight:700 }
   .vc-alm-pre{ text-align:right; flex:0 0 auto }
   .vc-alm-pre b{ display:block; font-size:34px; color:var(--hueso); line-height:1 }
-  .vc-alm-pre .boton{ margin-top:9px; padding:8px 16px; font-size:14px }</style>
+  .vc-alm-pre .boton{ margin-top:9px; padding:8px 16px; font-size:14px }
+  /* volver a pedir lo mismo */
+  .de-nuevo{
+    margin:0 -20px 4px; padding:18px 20px 19px;
+    background:linear-gradient(180deg, rgba(155,224,27,.14), rgba(155,224,27,.03));
+    border-bottom:1px solid var(--linea); border-left:3px solid var(--verde);
+  }
+  .de-nuevo .dn-rotulo{
+    font-size:12.5px; font-weight:800; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--verde);
+  }
+  .de-nuevo h3{
+    margin-top:7px; font-size:22px; font-weight:700;
+    color:var(--hueso); letter-spacing:-.015em;
+  }
+  .dn-lineas{
+    margin-top:13px; padding:11px 0;
+    border-top:1px solid var(--linea); border-bottom:1px solid var(--linea);
+  }
+  .dn-linea{
+    display:flex; justify-content:space-between; gap:14px;
+    padding:3px 0; font-size:14.5px; color:var(--hueso);
+  }
+  .dn-linea i{ font-style:normal; color:var(--gris) }
+  .dn-linea em{ display:block; font-style:normal; font-size:12.5px; color:var(--gris) }
+  .dn-linea span{ flex:0 0 auto; color:var(--gris); font-variant-numeric:tabular-nums }
+  .dn-total{
+    display:flex; justify-content:space-between; align-items:baseline;
+    margin-top:12px; font-size:14px; color:var(--gris);
+  }
+  .dn-total b{ font-size:19px; font-weight:700; color:var(--hueso) }
+  .dn-botones{ display:flex; gap:9px; margin-top:15px }
+  .dn-botones button{
+    font-family:inherit; font-size:15px; font-weight:700;
+    padding:14px 15px; border-radius:3px; cursor:pointer;
+  }
+  #dn-repetir{ flex:1; background:var(--verde); color:var(--negro); border:none }
+  #dn-otro{
+    flex:0 0 auto; background:transparent; color:var(--gris);
+    border:1px solid var(--linea);
+  }
+  .dn-nota{ margin-top:10px; font-size:13px; color:var(--gris) }
+  .dn-nota b{ color:var(--hueso); font-weight:600 }
+  /* el aviso de los datos guardados, adentro del modal */
+  .mis-datos{
+    display:flex; justify-content:space-between; align-items:center; gap:10px;
+    margin-top:16px; margin-bottom:-6px;
+  }
+  .mis-datos em{ font-style:normal; font-size:13px; color:var(--gris) }
+  #mis-datos-no{
+    flex:0 0 auto; background:none; border:none; padding:0;
+    font-family:inherit; font-size:13px; font-weight:600;
+    color:var(--verde); text-decoration:underline; cursor:pointer;
+  }
+</style>
 
 </head>
 <body>
@@ -1108,6 +1162,7 @@
 
   <div id="cupon-vivo"></div>
   <div id="vino-de"></div>
+  <div id="de-nuevo"></div>
 
   <div class="atajos">
     <p class="atajos-tit">Elegí por dónde empezar</p>
@@ -3614,6 +3669,10 @@
          '<button type="button" class="chip" data-grupo="modo" data-valor="retiro" aria-pressed="' +
          (esRetiro ? "true" : "false") + '">Retiro en el local</button></div></div>';
 
+    if(datosGuardados()){
+      h += '<div class="mis-datos"><em>Son tus datos de la última vez.</em>' +
+           '<button type="button" id="mis-datos-no">No soy yo</button></div>';
+    }
     h += '<div class="grupo"><p>' + (esRetiro ? "¿A nombre de quién lo dejamos?" : "¿Cómo te llamás?") + '</p>' +
          '<input class="campo" id="nombre" autocomplete="name" value="' +
          pedido.nombre.replace(/"/g, "&quot;") + '" placeholder="' +
@@ -3736,6 +3795,12 @@
       pantallaPago(true);
     });
 
+    var mdn = $("#mis-datos-no", caja);
+    if(mdn) mdn.addEventListener("click", function(){
+      olvidarMisDatos();
+      pedido.nombre = ""; pedido.tel = ""; pedido.barrio = "";
+      pantallaPago(true);
+    });
     var n = $("#nombre", caja);
     if(n) n.addEventListener("input", function(){ pedido.nombre = n.value; resumen(); });
     var tl = $("#tel", caja);
@@ -3947,6 +4012,7 @@
       localStorage.setItem(PED_LLAVE, String((parseInt(leerRef(PED_LLAVE), 10) || 0) + 1));
     } catch(err){}
     guardarPedido(d);
+    guardarMisDatos();
     var texto = t.join("\n");
     var url = "https://wa.me/" + C.whatsapp + "?text=" + encodeURIComponent(texto);
     if(puedeGirar()) marcarGiroPendiente();
@@ -4165,6 +4231,150 @@
     if(modal.classList.contains("visible")) return;   /* no pisar lo que esta mirando */
     pantallaRuleta();
   }
+
+
+  /* ---------- mis datos y volver a pedir lo mismo ----------
+
+     Dos cosas que viven en el celular del cliente, nunca en el servidor:
+
+       kanthus.yo     sus datos (nombre, celular, modo, zona, barrio)
+       kanthus.ultimo las lineas de su ultimo pedido
+
+     La idea es que el que pide por tercera vez no vuelva a escribir todo.
+     El precio NO se guarda: se vuelve a leer de la carta cada vez, asi un
+     pedido repetido sale al precio de hoy y no al de la semana pasada. */
+
+  var YO_LLAVE = "kanthus.yo", ULT_LLAVE = "kanthus.ultimo";
+
+  function leerGuardado(llave){
+    try { return JSON.parse(localStorage.getItem(llave) || "null"); }
+    catch(err){ return null; }
+  }
+  function anotarGuardado(llave, dato){
+    try { localStorage.setItem(llave, JSON.stringify(dato)); } catch(err){}
+  }
+  function datosGuardados(){
+    var yo = leerGuardado(YO_LLAVE);
+    return !!(yo && yo.nombre);
+  }
+  function olvidarMisDatos(){
+    try { localStorage.removeItem(YO_LLAVE); localStorage.removeItem(ULT_LLAVE); }
+    catch(err){}
+    var caj = document.getElementById("de-nuevo");
+    if(caj){ caj.className = ""; caj.innerHTML = ""; }
+  }
+
+  function guardarMisDatos(){
+    anotarGuardado(YO_LLAVE, {
+      nombre: pedido.nombre, tel: pedido.tel, modo: pedido.modo,
+      zona: pedido.zona, barrio: pedido.barrio
+    });
+    /* del pedido se guarda lo que lo identifica, no lo que cuesta */
+    anotarGuardado(ULT_LLAVE, {
+      cuando: Date.now(),
+      lineas: carrito.map(function(l){
+        return { id: l.id, nombre: l.nombre, cant: l.cant, sec: l.sec,
+                 detalle: l.detalle || [], extras: l.extras || [] };
+      })
+    });
+  }
+
+  /* Los datos vienen puestos, pero el pedido arranca vacio: repetirlo es
+     una decision del cliente, no algo que le pase sin querer. */
+  (function(){
+    var yo = leerGuardado(YO_LLAVE);
+    if(!yo) return;
+    pedido.nombre = yo.nombre || "";
+    pedido.tel = yo.tel || "";
+    if(yo.modo) pedido.modo = yo.modo;
+    if(yo.zona !== undefined && yo.zona !== null) pedido.zona = yo.zona;
+    pedido.barrio = yo.barrio || "";
+  })();
+
+  /* Una linea guardada solo vale si el producto sigue existiendo, hay
+     stock y, si es del mediodia, la hora lo permite. */
+  function lineaRepetible(l){
+    var p = P[l.id];
+    if(!p) return null;
+    if(agotadoAhora(l.id)) return null;
+    if(p.sec === "promo" && !esPromo && !C.promoDia) return null;
+    return {
+      id: l.id, nombre: p.nombre, precio: p.precio, sec: p.sec,
+      cant: l.cant || 1, detalle: (l.detalle || []).slice(),
+      extras: (l.extras || []).slice()
+    };
+  }
+
+  function pintarDeNuevo(){
+    var caj = document.getElementById("de-nuevo");
+    if(!caj) return;
+    caj.className = ""; caj.innerHTML = "";
+    var yo = leerGuardado(YO_LLAVE), ult = leerGuardado(ULT_LLAVE);
+    if(!yo || !ult || !ult.lineas || !ult.lineas.length) return;
+    if(carrito.length) return;            /* ya esta armando otro pedido */
+
+    /* Dos motivos para que una linea no entre, y no se dicen igual: lo
+       agotado vuelve, lo que salio de la carta no. */
+    var vivas = [], sinStock = [], fuera = [];
+    ult.lineas.forEach(function(l){
+      var v = lineaRepetible(l);
+      if(v){ vivas.push(v); }
+      else if(P[l.id] && agotadoAhora(l.id)){ sinStock.push(l.nombre); }
+      else { fuera.push(l.nombre); }
+    });
+    if(!vivas.length) return;
+
+    var total = vivas.reduce(function(s, l){ return s + precioLinea(l); }, 0);
+    var nombre = (yo.nombre || "").trim().split(/\s+/)[0];
+    var zn = (yo.zona !== "" && yo.zona !== null) ? C.zonas[parseInt(yo.zona, 10)] : null;
+    var comoLlega = yo.modo === "retiro" ? "para retirar en el local"
+      : "con delivery" + (yo.barrio ? " a " + yo.barrio : (zn ? " a " + zn.n : ""));
+
+    var html = '<p class="dn-rotulo">Hola de nuevo' + (nombre ? ", " + esc(nombre) : "") + '</p>' +
+               '<h3>\u00bfLo de siempre?</h3><div class="dn-lineas">';
+    vivas.forEach(function(l){
+      var det = (l.detalle || []).filter(Boolean).join(" \u00b7 ");
+      var ext = (l.extras || []).map(function(x){ return x.n; }).join(", ");
+      var pie = [det, ext ? "con " + ext : ""].filter(Boolean).join(" \u00b7 ");
+      html += '<div class="dn-linea"><div><i>' + l.cant + ' \u00d7</i> ' +
+              esc(l.nombre) + (pie ? '<em>' + esc(pie) + '</em>' : '') + '</div>' +
+              '<span>' + pesos(precioLinea(l)) + '</span></div>';
+    });
+    html += '</div><div class="dn-total"><span>' + comoLlega +
+            ', sin el env\u00edo</span><b>' + pesos(total) + '</b></div>';
+    html += '<div class="dn-botones">' +
+            '<button type="button" id="dn-repetir">Pedir lo mismo</button>' +
+            '<button type="button" id="dn-otro">Armar otro</button></div>';
+    var avisos = [];
+    if(sinStock.length){
+      avisos.push('Hoy no tenemos <b>' + esc(sinStock.join(", ")) + '</b>.');
+    }
+    if(fuera.length){
+      avisos.push('<b>' + esc(fuera.join(", ")) + '</b> ya no est' +
+                  (fuera.length > 1 ? "\u00e1n" : "\u00e1") + ' en la carta.');
+    }
+    if(avisos.length){
+      html += '<p class="dn-nota">' + avisos.join(" ") +
+              ' Por eso no va' + (sinStock.length + fuera.length > 1 ? "n" : "") +
+              ' en este pedido.</p>';
+    }
+    caj.className = "de-nuevo";
+    caj.innerHTML = html;
+
+    document.getElementById("dn-repetir").addEventListener("click", function(){
+      vivas.forEach(function(l){ carrito.push(l); });
+      pintarBarra();
+      verCarrito(true);
+      caj.className = ""; caj.innerHTML = "";
+    });
+    document.getElementById("dn-otro").addEventListener("click", function(){
+      caj.className = ""; caj.innerHTML = "";
+      var at = document.querySelector(".atajos");
+      if(at) at.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  pintarDeNuevo();
 
   setTimeout(mirarGiroPendiente, 900);
   document.addEventListener("visibilitychange", function(){
