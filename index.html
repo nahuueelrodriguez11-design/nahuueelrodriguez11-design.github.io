@@ -4020,6 +4020,10 @@
       h += '<div class="total-fila ahorro"><span>Tu vuelto</span><span>' + pesos(d.paga - d.total) + '</span></div>';
     }
     h += '</div>';
+    /* Promo OCA + Handy: el 20% lo descuenta el POS solo, por eso el total no se toca. */
+    if(d.pago.indexOf("POS") === 0 && new Date() < new Date("2027-03-01T03:00:00-03:00")){
+      h += '<p class="aviso"><b>20% off con OCA crédito</b><br>Se descuenta al pasar la tarjeta por el POS: pagás cerca de <b>' + pesos(Math.round(d.total * 0.8)) + '</b>. Vale en el local, take away y delivery.' + '</p>';
+    }
     if(d.recargo) h += '<p class="aviso">Pagando con transferencia o efectivo no pagás el costo de Mercado Pago.</p>';
     var r = $("#resumen", caja);
     if(r) r.innerHTML = h;
