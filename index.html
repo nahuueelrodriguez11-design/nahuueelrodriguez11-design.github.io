@@ -17,7 +17,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src https://maps.google.com https://www.google.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://qgwagtjtjxupaoxoqtlu.supabase.co https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src https://maps.google.com https://www.google.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1840,6 +1840,7 @@
     <p class="datos">
       <b>Tus datos.</b> Cuando tocás enviar, guardamos una copia de tu pedido (lo que pediste, tu
       nombre, tu zona, la forma de pago y, si lo ponés, tu celular) y se abre WhatsApp para mandárnoslo.
+      Si pagás con Mercado Pago, la copia se guarda antes de pagar para poder confirmarte el pago.
       Lo usamos solo para prepararte y llevarte el pedido y para conocer mejor a nuestros clientes.
       No vendemos ni cedemos esos datos a nadie.
       Si querés saber qué tenemos tuyo, corregirlo o que lo borremos, escribinos al
@@ -1887,6 +1888,8 @@
   var carrito = [];
   var pendiente = null;
   var editando = null;
+  var ES_PRUEBA = /^\/prueba-pago\//.test(location.pathname);   /* copia para probar el cobro */
+  if(ES_PRUEBA) document.title = "PRUEBA · Kanthus";
   var comentario = "";
   var pedido = { modo:"delivery", nombre:"", tel:"", zona:"", barrio:"", pago:"", hora:"", cambio:"", paga:"", cuando:"ya" };
 
@@ -3834,13 +3837,22 @@
            '<button type="button" class="copiar" id="copiar">Copiar número</button>' +
            '<p>Mandanos el comprobante por WhatsApp para que el pedido quede confirmado.</p></div>';
     }
+    var online = pagaOnline();
+    if(pedido.pago === "Mercado Pago" && !online){
+      h += '<p class="aviso">' + (premioVigente()
+           ? "Como tenés un premio de la ruleta, mandanos el pedido por WhatsApp: te lo descontamos y te pasamos el link de pago por ahí."
+           : "Ahora estamos cerrados, así que no se cobra. Mandanos el pedido por WhatsApp y te pasamos el link de pago cuando abramos.") + '</p>';
+    }
     h += '<div id="resumen"></div>';
-    h += '<p class="aviso">' + (esRetiro
+    h += '<p class="aviso">' + (online
+         ? "Pagás en Mercado Pago con el total del pedido. Cuando se apruebe, volvés acá y nos lo mandás por WhatsApp" +
+           (esRetiro ? "." : ", con tu ubicación y una referencia de la casa.")
+         : esRetiro
          ? "Al confirmar te llevamos al WhatsApp del local con el pedido ya escrito, para que quede reservado a tu nombre."
          : "Al confirmar te llevamos al WhatsApp del local con el pedido ya escrito. Ahí mandanos tu ubicación actual y una referencia de la casa para que el delivery no se pierda.") +
          '</p>';
     h += '<div class="modal-pie"><button class="btn-no" id="seguir">Volver</button>' +
-         '<button class="btn-ok" id="enviar">Enviar por WhatsApp</button></div>';
+         '<button class="btn-ok" id="enviar">' + (online ? 'Pagar ' + pesos(datos().total) : 'Enviar por WhatsApp') + '</button></div>';
     abrir(h, mantener);
 
     var bc = $("#cupon-ok", caja);
@@ -4021,7 +4033,10 @@
       if(r) r.innerHTML = h;
     }
     var btn = $("#enviar", caja);
-    if(btn) btn.disabled = !d.listo;
+    if(btn){
+      btn.disabled = !d.listo;
+      if(pagaOnline()) btn.textContent = "Pagar " + pesos(d.total);
+    }
   }
 
   function enviar(){
@@ -4044,6 +4059,7 @@
     if(d.dref) t.push("Bienvenida de " + vengoDe.nombre + ": −" + pesos(d.dref));
     if(d.dcup) t.push("Cupón " + cupon.codigo +
                       (cupon.de ? " (" + cupon.de + ")" : "") + ": −" + pesos(d.dcup));
+    var online = pagaOnline();
     var prem = premioVigente();
     premioDelPedido = prem ? prem.texto : "";
     if(prem){
@@ -4075,6 +4091,7 @@
                 (vengoDe.tel ? " (" + vengoDe.tel + ")" : "") + ".");
       if(d.dref) t.push("Es mi primer pedido, va con la bienvenida de " + pesos(d.dref) + ".");
     }
+    if(online){ irAPagar(d, t.join("\n")); return; }
     if(vengoDe && d.dref){
       anotarRef(REF_LLAVE, {nombre: vengoDe.nombre, tel: vengoDe.tel, usado: true, v: 2});
     }
@@ -4094,9 +4111,8 @@
 
   // Copia del pedido para Kanthus (registro de pedidos y clientes). Si falla, WhatsApp sigue igual.
   var PEDIDOS_URL = "https://script.google.com/macros/s/AKfycbw3HDYJxb7t4GgbJBBpKwJG7uelZB19Yujon7pk_auQvN30qMZCLHu79ee48wb2W28/exec", ultimoGuardado = "";
-  function guardarPedido(d){
-    try {
-      var p = {
+  function copiaPedido(d){
+    return {
         v: 1, nombre: d.nombre.trim(), tel: (pedido.tel || "").trim(),
         modo: d.retiro ? "retiro" : "delivery", zona: d.retiro ? "" : (d.barrio || d.zona.n),
         hora: d.hora || "", programado: !!d.programado, manana: !!d.manana, diaAbre: d.etiqueta || "hoy",
@@ -4110,7 +4126,11 @@
                    extras: (l.sueltos || l.extras).map(function(x){ return x.n; }) };
         })
       };
-      var cuerpo = JSON.stringify(p);
+  }
+  function guardarPedido(d){
+    if(ES_PRUEBA) return;
+    try {
+      var cuerpo = JSON.stringify(copiaPedido(d));
       if(cuerpo === ultimoGuardado) return;   // mismo pedido tocado dos veces
       ultimoGuardado = cuerpo;
       if(navigator.sendBeacon && navigator.sendBeacon(PEDIDOS_URL, new Blob([cuerpo], {type: "text/plain"}))) return;
@@ -4118,6 +4138,101 @@
         .catch(function(){});
     } catch(err){}
   }
+
+  /* ---------- cobro con Mercado Pago ----------
+     El total lo vuelve a calcular el servidor con esta misma carta y el
+     pago se confirma contra Mercado Pago, nunca con lo que diga la URL.
+     Si algo falla, el pedido sale por WhatsApp como siempre. */
+  var PAGO_URL = "https://qgwagtjtjxupaoxoqtlu.supabase.co/functions/v1/kanthus-pago", PAG_LLAVE = "kanthus.pagando";
+  function pagaOnline(){
+    return pedido.pago === "Mercado Pago" && !hayPromo() && !hayReserva() &&
+           !premioVigente() && (ES_PRUEBA || !cerrado());
+  }
+  function irAPagar(d, texto){
+    var btn = $("#enviar", caja);
+    if(btn){ btn.disabled = true; btn.textContent = "Abriendo Mercado Pago…"; }
+    var cuerpo = {
+      nombre: d.nombre.trim(), texto: (ES_PRUEBA ? "*PRUEBA, no preparar*\n" : "") + texto, total: d.total,
+      modo: d.retiro ? "retiro" : "delivery", zona: d.retiro ? "" : pedido.zona,
+      cupon: cupon ? cupon.codigo : "", referido: !!d.dref, prueba: ES_PRUEBA, copia: copiaPedido(d),
+      lineas: carrito.map(function(l){
+        return { id: l.id, cant: l.cant, precio: l.precio, detalle: l.detalle, extras: l.extras };
+      })
+    };
+    guardarMisDatos();
+    fetch(PAGO_URL + "/crear", {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify(cuerpo)})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(j){
+        if(!/^https:\/\/([a-z0-9-]+\.)*mercadopago\.com(\.uy)?\//.test(j.url)) throw new Error("url");
+        anotarGuardado(PAG_LLAVE, {id: j.id, url: j.url, t: Date.now(), dref: d.dref ? {nombre: vengoDe.nombre, tel: vengoDe.tel} : null});
+        location.href = j.url;
+      })
+      .catch(function(){
+        var url = "https://wa.me/" + C.whatsapp + "?text=" + encodeURIComponent(cuerpo.texto);
+        guardarPedido(d);
+        abrir('<h3>No pudimos abrir el pago</h3>' +
+          '<p class="modal-sub">No se te cobró nada. Mandanos el pedido por WhatsApp y te pasamos el link de pago por ahí.</p>' +
+          '<a class="boton boton-wa" href="' + url + '" target="_blank" rel="noopener">Mandar el pedido por WhatsApp</a>' +
+          '<div class="modal-pie"><button class="btn-no" id="seguir">Cerrar</button></div>');
+      });
+  }
+  /* El pedido quedó pago: se anota lo mismo que al mandar uno común, una sola vez. */
+  function pedidoPago(id, j, local){
+    var visto = "kanthus.pago." + id;
+    if(!leerGuardado(visto)){
+      anotarGuardado(visto, 1);
+      if(!ES_PRUEBA){
+        if(local && local.dref) anotarRef(REF_LLAVE, {nombre: local.dref.nombre, tel: local.dref.tel, usado: true, v: 2});
+        try { localStorage.setItem(PED_LLAVE, String((parseInt(leerRef(PED_LLAVE), 10) || 0) + 1)); } catch(err){}
+        if(puedeGirar()) marcarGiroPendiente();
+      }
+    }
+    try { localStorage.removeItem(PAG_LLAVE); } catch(err){}
+    var texto = j.texto.replace("Pago: Mercado Pago", "*PAGADO con Mercado Pago: " + pesos(j.total) + "*\nOperación: " + j.operacion);
+    abrir('<h3>¡Pago recibido!</h3>' +
+      '<p class="modal-sub">Pagaste ' + pesos(j.total) + '. <b>Falta un paso:</b> mandanos el pedido por WhatsApp para que lo preparemos.</p>' +
+      '<a class="boton boton-wa" href="https://wa.me/' + C.whatsapp + '?text=' + encodeURIComponent(texto) +
+        '" target="_blank" rel="noopener">Mandar mi pedido por WhatsApp</a>' +
+      '<p class="aviso">Tu número de operación es ' + esc(j.operacion) + '. Guardalo por cualquier cosa.</p>' +
+      '<div class="modal-pie"><button class="btn-no" id="seguir">Cerrar</button></div>');
+  }
+  function mirarPago(){
+    var par = /[?&]pedido=([0-9a-f-]{36})/.exec(location.search), local = leerGuardado(PAG_LLAVE);
+    if(local && Date.now() - local.t > 7200000){ local = null; try { localStorage.removeItem(PAG_LLAVE); } catch(err){} }
+    var id = par ? par[1] : local && local.id;
+    if(!id) return;
+    if(par) try { history.replaceState(null, "", location.pathname); } catch(err){}
+    if(local && local.id !== id) local = null;
+    var veces = 0;
+    if(par) abrir('<h3>Confirmando tu pago…</h3><p class="modal-sub">Son unos segundos.</p>');
+    (function ver(){
+      fetch(PAGO_URL + "/estado?id=" + id).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(j){
+        if(j.estado === "pagado") return pedidoPago(id, j, local);
+        if(!par) return;
+        if(++veces < 5 && j.estado !== "rechazado") return setTimeout(ver, 2500);
+        var pend = j.estado === "pendiente";
+        abrir('<h3>' + (pend ? 'Tu pago está pendiente' : 'El pago no se completó') + '</h3>' +
+          '<p class="modal-sub">' + (pend
+            ? 'Mercado Pago todavía lo está procesando. Tocá Revisar en un ratito. No pagues de nuevo.'
+            : 'No nos figura ningún pago aprobado. Podés probar otra vez o coordinarlo por WhatsApp.') + '</p>' +
+          (!pend && local && local.url ? '<a class="boton boton-wa" href="' + esc(local.url) + '">Probar de nuevo</a>' : '') +
+          '<a class="boton boton-wa" href="https://wa.me/' + C.whatsapp + '?text=' + encodeURIComponent(j.texto) +
+            '" target="_blank" rel="noopener">Mandar el pedido por WhatsApp</a>' +
+          '<div class="modal-pie"><button class="btn-no" id="seguir">Cerrar</button><button class="btn-ok" id="ver-pago">Revisar</button></div>');
+        var vp = $("#ver-pago", caja);
+        if(vp) vp.addEventListener("click", function(){ vp.disabled = true; vp.textContent = "Revisando…"; veces = 4; ver(); });
+      }).catch(function(){
+        if(!par) return;
+        if(++veces < 5) return setTimeout(ver, 2500);
+        abrir('<h3>No pudimos confirmar el pago</h3><p class="modal-sub">Si ya pagaste, no pagues de nuevo. Escribinos por WhatsApp con el comprobante de Mercado Pago.</p>' +
+          '<a class="boton boton-wa" href="https://wa.me/' + C.whatsapp + '?text=' + encodeURIComponent("Hola! Pagué un pedido por la web y no me lo confirmó.") +
+          '" target="_blank" rel="noopener">Escribir por WhatsApp</a><div class="modal-pie"><button class="btn-no" id="seguir">Cerrar</button></div>');
+      });
+    })();
+  }
+  window.addEventListener("load", mirarPago);
+  window.addEventListener("pageshow", function(e){ if(e.persisted) pantallaPagoSiAbierta(); });
+  function pantallaPagoSiAbierta(){ if($("#enviar", caja)) pantallaPago(true); mirarPago(); }
 
   // Plan B: si el navegador bloquea la ventana nueva, se muestra un botón directo y la opción de copiar
   /* ---------- la ruleta ---------- */
