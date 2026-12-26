@@ -3930,6 +3930,12 @@
     resumen();
   }
 
+  /* Lo que cobra Mercado Pago (5,99% + IVA, con la plata al instante). También se
+     cobra sobre el propio recargo, por eso se divide. Si cambia la tarifa hay que
+     cambiarla acá y en la función kanthus-pago, que revisa la misma cuenta. */
+  var MP_COMISION = 0.0599 * 1.22;
+  function costoMP(base){ return base > 0 ? Math.ceil(base / (1 - MP_COMISION)) - base : 0; }
+
   function datos(){
     var esRetiro = pedido.modo === "retiro";
     var zona = (!esRetiro && pedido.zona !== "") ? C.zonas[parseInt(pedido.zona,10)] : null;
@@ -3955,6 +3961,8 @@
     }
     var dbox = descBox();
     var total = subtotal() - desc - dref - dcup - dbox + envio;
+    var recargo = pedido.pago === "Mercado Pago" ? costoMP(total) : 0;
+    total += recargo;
     var okPago = !!pedido.pago && pagoValido();
     var prog = programado();
     var horaFuera = !!(prog && pedido.hora && !dentroDeHorario(pedido.hora, diaDelPedido(), saltosDelPedido()));
@@ -3978,7 +3986,7 @@
     return {
       retiro: esRetiro, nombre: pedido.nombre, zona: zona, envio: envio,
       pago: pedido.pago, desc: desc, dref: dref, dcup: dcup, dbox: dbox,
-      hora: pedido.hora, total: total,
+      hora: pedido.hora, total: total, recargo: recargo,
       cambio: pedido.cambio, paga: parseInt(pedido.paga, 10) || 0, barrio: pedido.barrio,
       programado: prog, manana: cerrado() && proximaApertura().manana,
       etiqueta: cerrado() ? etiquetaProxima() : "",
@@ -4006,11 +4014,13 @@
     if(d.retiro) h += '<div class="total-fila"><span>Retiro en el local</span><span>Sin costo</span></div>';
     else if(d.zona) h += '<div class="total-fila"><span>Envío</span><span>' +
                     (d.envio ? pesos(d.envio) : "Sin costo") + '</span></div>';
+    if(d.recargo) h += '<div class="total-fila"><span>Costo por pagar con Mercado Pago</span><span>' + pesos(d.recargo) + '</span></div>';
     h += '<div class="total-fila grande"><span>Total</span><span>' + pesos(d.total) + '</span></div>';
     if(d.cambio === "Necesito cambio" && d.paga >= d.total){
       h += '<div class="total-fila ahorro"><span>Tu vuelto</span><span>' + pesos(d.paga - d.total) + '</span></div>';
     }
     h += '</div>';
+    if(d.recargo) h += '<p class="aviso">Pagando con transferencia o efectivo no pagás el costo de Mercado Pago.</p>';
     var r = $("#resumen", caja);
     if(r) r.innerHTML = h;
     if(d.horaFuera){
@@ -4068,6 +4078,7 @@
     }
     t.push(d.retiro ? "Retiro en el local" :
            "Envío " + (d.barrio || d.zona.n) + ": " + (d.envio ? pesos(d.envio) : "sin costo"));
+    if(d.recargo) t.push("Costo por pagar con Mercado Pago: " + pesos(d.recargo));
     t.push("*Total: " + pesos(d.total) + "*");
     t.push("");
     t.push("Nombre: " + d.nombre.trim());
@@ -4119,7 +4130,7 @@
         pago: d.pago, cambio: d.cambio || "", paga: d.paga || 0,
         subtotal: subtotal(), descuento: d.desc || 0, descuentoRef: d.dref || 0,
         cupon: cupon ? cupon.codigo : "", descuentoCupon: d.dcup || 0,
-        envio: d.envio || 0, total: d.total, comentario: comentario.trim(),
+        envio: d.envio || 0, recargo: d.recargo || 0, total: d.total, comentario: comentario.trim(),
         referido: vengoDe ? vengoDe.nombre : "", premio: premioDelPedido,
         items: carrito.map(function(l){
           return { cant: l.cant, nombre: l.nombre, precio: precioLinea(l), detalle: l.detalle.slice(),
@@ -4152,7 +4163,7 @@
     var btn = $("#enviar", caja);
     if(btn){ btn.disabled = true; btn.textContent = "Abriendo Mercado Pago…"; }
     var cuerpo = {
-      nombre: d.nombre.trim(), texto: (ES_PRUEBA ? "*PRUEBA, no preparar*\n" : "") + texto, total: d.total,
+      nombre: d.nombre.trim(), texto: (ES_PRUEBA ? "*PRUEBA, no preparar*\n" : "") + texto, total: d.total, recargo: d.recargo,
       modo: d.retiro ? "retiro" : "delivery", zona: d.retiro ? "" : pedido.zona,
       cupon: cupon ? cupon.codigo : "", referido: !!d.dref, prueba: ES_PRUEBA, copia: copiaPedido(d),
       lineas: carrito.map(function(l){
