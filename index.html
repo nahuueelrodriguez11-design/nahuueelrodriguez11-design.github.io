@@ -258,6 +258,17 @@
   .donde-dir{margin-top:16px;line-height:1.45}
   .donde-dir b{display:block;font-size:18px;color:var(--hueso)}
   .donde-dir span{font-size:15px;color:var(--gris)}
+  /* las reseñas de Google */
+  #resenas .res-caja{
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+    margin-top:18px;padding:18px 20px;border-radius:14px;
+    background:rgba(155,224,27,.07);
+    border:1px solid var(--linea);border-left:3px solid var(--verde);
+  }
+  #resenas .res-nota{display:flex;align-items:baseline;gap:12px}
+  #resenas .res-nota b{font-size:46px;line-height:1;color:var(--hueso)}
+  #resenas .res-estrellas{font-size:21px;color:var(--verde);letter-spacing:3px}
+  #resenas .res-cant{font-size:14px;color:var(--gris);margin:0}
   .donde-botones{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
   .donde-botones a{
     flex:1 1 150px;padding:15px 14px;border-radius:999px;
@@ -1801,6 +1812,19 @@
       <div style="background-image:url('data:image/webp;base64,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')" role="img" aria-label="Franuí"></div>
     </div>
   </div>
+
+  <section id="resenas">
+    <h2 class="titulo">Lo que dicen <span class="k">de nosotros</span></h2>
+    <p class="nota-seccion">En Google nos puntúan 5 de 5. Si alguna vez pediste, contanos cómo te fue: nos ayuda un montón y nos lleva un minuto leerlo.</p>
+    <div class="res-caja">
+      <div class="res-nota"><b>5,0</b><span class="res-estrellas" role="img" aria-label="5 de 5 estrellas">★★★★★</span></div>
+      <p class="res-cant">Más de 25 reseñas en Google</p>
+    </div>
+    <div class="donde-botones">
+      <a class="ir-maps" target="_blank" rel="noopener" href="https://search.google.com/local/writereview?placeid=ChIJUbCzKVCLn5UR6hwBeV4n8G8">Dejar una reseña</a>
+      <a class="ir-waze" target="_blank" rel="noopener" href="https://www.google.com/maps/place/?q=place_id:ChIJUbCzKVCLn5UR6hwBeV4n8G8">Leer las reseñas</a>
+    </div>
+  </section>
 
   <section id="donde">
     <h2 class="titulo">Dónde nos <span class="k">encontramos</span></h2>
