@@ -272,24 +272,36 @@
   /* juego: armar la burger */
   .bg-vista{
     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
-    min-height:168px;padding:12px 0 0;margin-bottom:10px;
+    min-height:168px;padding:12px 0 8px;margin-bottom:10px;
     border-radius:8px;background:rgba(0,0,0,.26);
   }
   .bg-capa{
-    width:63%;border-radius:7px;margin:-2px 0;position:relative;
-    box-shadow:0 1px 0 rgba(0,0,0,.45);cursor:pointer;
-    display:flex;align-items:center;justify-content:center;
-    font-size:11px;font-weight:700;color:rgba(0,0,0,.55);
-    text-transform:uppercase;letter-spacing:.03em;overflow:hidden;
+    width:70%;border-radius:7px;margin:-1px 0;position:relative;
+    box-shadow:0 1px 0 rgba(0,0,0,.45);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 6px 0 12px;box-sizing:border-box;
+    font-size:12px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.03em;
     animation:bgcae .22s ease-out;
   }
+  /* La cruz: sin esto nadie adivina que la capa se puede sacar. */
+  .bg-x{
+    flex:0 0 auto;width:26px;height:26px;border:0;border-radius:50%;
+    background:rgba(0,0,0,.26);color:inherit;font:inherit;font-size:15px;
+    line-height:1;cursor:pointer;display:flex;align-items:center;
+    justify-content:center;padding:0;
+  }
+  .bg-x:hover{background:rgba(0,0,0,.42)}
+  .bg-capa-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bg-chip[disabled]{opacity:.38;cursor:default}
+  .bg-chip-n{font-weight:700}
   @keyframes bgcae{from{transform:translateY(-12px);opacity:0}to{transform:none;opacity:1}}
   .bg-pan-top{
-    width:70%;height:38px;border-radius:999px 999px 7px 7px;
+    width:76%;height:38px;border-radius:999px 999px 7px 7px;
     background:linear-gradient(180deg,#d9a152 0%,#c07f34 100%);
   }
   .bg-pan-bot{
-    width:70%;height:22px;border-radius:5px 5px 11px 11px;
+    width:76%;height:22px;border-radius:5px 5px 11px 11px;
     background:linear-gradient(180deg,#c88c3f 0%,#9d6526 100%);margin-top:-2px;
   }
   .bg-vacio{
@@ -5165,7 +5177,17 @@
     {n:"Tomate",          c:"#c2412d", a:12},
     {n:"Salsa Kanthus",   c:"#b2702a", a:10}
   ];
-  var TOPE = 6, pila = [];
+  var TOPE = 6, TOPE_ING = 2, pila = [];
+  /* Sobre un medallon marron oscuro el texto negro no se lee: elegimos
+     negro o blanco segun lo claro que sea el ingrediente. */
+  function tinta(hex){
+    var r = parseInt(hex.substr(1,2),16), g = parseInt(hex.substr(3,2),16),
+        b = parseInt(hex.substr(5,2),16);
+    return (r*299 + g*587 + b*114)/1000 > 140 ? "rgba(0,0,0,.72)" : "rgba(255,255,255,.92)";
+  }
+  function cuantos(n){
+    return pila.filter(function(x){ return x.n === n; }).length;
+  }
   var vista = $("#bg-vista"), nota = $("#bg-nota"), chips = $("#bg-chips");
 
   function pintarPila(){
@@ -5183,12 +5205,23 @@
         var d = document.createElement("div");
         d.className = "bg-capa";
         d.style.background = ing.c;
-        d.style.height = ing.a + "px";
-        d.title = "Sacar " + ing.n;
-        if(ing.a >= 14) d.textContent = ing.n;
-        d.addEventListener("click", function(){
+        /* Alto real: las capas finas igual tienen que poder mostrar el
+           nombre y la cruz, asi que van de 34 a 44 px y no de 10 a 22. */
+        d.style.height = Math.round(26 + ing.a * 0.8) + "px";
+        d.style.color = tinta(ing.c);
+        var t = document.createElement("span");
+        t.className = "bg-capa-n";
+        t.textContent = ing.n;
+        var x = document.createElement("button");
+        x.type = "button";
+        x.className = "bg-x";
+        x.setAttribute("aria-label", "Sacar " + ing.n);
+        x.textContent = "×";
+        x.addEventListener("click", function(e){
+          e.stopPropagation();
           pila.splice(k, 1); pintarPila(); pintarChips();
         });
+        d.appendChild(t); d.appendChild(x);
         vista.appendChild(d);
       });
     }
@@ -5196,8 +5229,9 @@
     pb.className = "bg-pan-bot";
     vista.appendChild(pb);
     nota.textContent = pila.length
-      ? "Tocá una capa para sacarla · " + pila.length + " de " + TOPE
-      : "Tocá los ingredientes para apilarlos. Hasta " + TOPE + ".";
+      ? "Tocá la × para sacar una capa · " + pila.length + " de " + TOPE
+      : "Tocá los ingredientes para apilarlos. Hasta " + TOPE +
+        ", y hasta " + TOPE_ING + " de cada uno.";
   }
 
   function pintarChips(){
@@ -5206,12 +5240,23 @@
       var b = document.createElement("button");
       b.type = "button";
       b.className = "bg-chip";
+      var puesto = cuantos(ing.n);
       b.textContent = ing.n;
-      var puesto = pila.filter(function(x){ return x.n === ing.n; }).length;
+      if(puesto){
+        var cn = document.createElement("span");
+        cn.className = "bg-chip-n";
+        cn.textContent = "  ×" + puesto;
+        b.appendChild(cn);
+      }
       b.setAttribute("aria-pressed", puesto ? "true" : "false");
+      if(puesto >= TOPE_ING) b.disabled = true;
       b.addEventListener("click", function(){
+        if(cuantos(ing.n) >= TOPE_ING){
+          nota.textContent = "Hasta " + TOPE_ING + " de " + ing.n.toLowerCase() + ".";
+          return;
+        }
         if(pila.length >= TOPE){
-          nota.textContent = "Ya son " + TOPE + ". Sacá alguna para sumar otra.";
+          nota.textContent = "Ya son " + TOPE + ". Sacá alguna con la × para sumar otra.";
           return;
         }
         pila.unshift(ing); pintarPila(); pintarChips();
